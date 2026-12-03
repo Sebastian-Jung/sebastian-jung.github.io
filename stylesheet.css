@@ -245,6 +245,25 @@ h2.section-heading {
     width: 140px !important;
     max-width: 140px !important;
   }
+  /* padding inside the width, so the bio never makes the page scroll sideways */
+  .bio-text {
+    box-sizing: border-box;
+  }
+  /* larger tap targets for the profile links */
+  .bio-links a {
+    display: inline-block;
+    padding: 10px 2px;
+  }
+  /* publications: thumbnail above the text instead of beside it */
+  tr.project-row td {
+    display: block;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+  tr.project-row td:first-child {
+    text-align: center;
+    padding: 16px 8px 4px 8px !important;
+  }
 }
 /* project thumbnails link to the project page, like the titles */
 .thumb-link { display: inline-block; line-height: 0; }
