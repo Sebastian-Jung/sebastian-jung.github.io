@@ -16,8 +16,8 @@
 <!-- SEO Meta Tags -->
 <title>Sebastian Jung - Computer Vision, 3D Object Perception & Robotics Research</title>
 <link rel="canonical" href="https://sebastian-jung.github.io/">
-<meta name="description" content="Sebastian Jung, PhD student at DLR and KIT, researching object-centric computer vision, 3D perception, and few-shot learning. Projects: NeMO, TAPNext++.">
-<meta name="keywords" content="Sebastian Jung, NeMO, TAPNext++, point tracking, computer vision, 3D perception, robotics, few-shot learning, object-centric representation, augmented reality">
+<meta name="description" content="Sebastian Jung, PhD student at DLR and KIT, researching object-centric computer vision, 3D perception, and few-shot learning. Projects: X-Net, NeMO, TAPNext++.">
+<meta name="keywords" content="Sebastian Jung, X-Net, 6D object pose estimation, NeMO, TAPNext++, point tracking, computer vision, 3D perception, robotics, few-shot learning, object-centric representation, augmented reality">
 <meta name="author" content="Sebastian Jung">
 <meta name="robots" content="index, follow">
 
@@ -176,6 +176,35 @@
               <tr>
                 <td colspan="2" style="padding: 16px 8px 4px 8px;">
                   <h2 class="section-heading">Publications</h2>
+                </td>
+              </tr>
+              <tr class="project-row highlighted">
+                <td style="padding: 16px; width: 20%; vertical-align: middle">
+                  <div class="one">
+                    <div class="two" id="xnet_image">
+                      <video src="images/xnet.mp4" width="160" height="160" muted loop playsinline preload="metadata" aria-label="X-Net pose distribution animation"></video>
+                    </div>
+                    <img src="images/xnet.jpg" width="160" height="160" alt="X-Net pose distributions with predicted cameras" />
+                  </div>
+                </td>
+                <td style="padding: 8px; width: 80%; vertical-align: middle">
+                  <a href="x-net">
+                    <span class="papertitle">X-Net: Generative Dense Correspondences for Ambiguity-Aware
+                      6D Object Pose Distributions</span>
+                  </a>
+                  <br />
+                  <strong>Sebastian Jung</strong>, Yasin Kirschstein, Maximilian Ulmer, Benjamin Busam,
+                  Rudolph Triebel, Maximilian Durner
+                  <br />
+                  <em>arXiv</em>, 2026
+                  <br />
+                  <a href="./x-net/index.html">Project Page</a>
+                  <p></p>
+                  <p>
+                    A flow-matching network that samples complete dense correspondence maps; each sample
+                    becomes a 6D pose, so repeated sampling recovers the full pose distribution of
+                    symmetric and ambiguous objects without symmetry annotations.
+                  </p>
                 </td>
               </tr>
               <tr class="project-row highlighted">
