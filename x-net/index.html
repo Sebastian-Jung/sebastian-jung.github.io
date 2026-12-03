@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X-Net: Ambiguity-Aware 6D Object Pose Distributions</title>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-V4WY96CK58"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-V4WY96CK58');
+</script>
+<meta name="description" content="X-Net generates complete dense surface-coordinate maps with flow matching; PnP turns each sample into a 6D pose, so repeated sampling recovers the pose distribution without symmetry annotations.">
+<meta name="keywords" content="X-Net, 6D object pose estimation, pose distribution, object symmetry, flow matching, dense correspondences, BOP benchmark, BOP-Distrib, T-LESS, generative model">
+<meta name="author" content="Sebastian Jung, Yasin Kirschstein, Maximilian Ulmer, Benjamin Busam, Rudolph Triebel, Maximilian Durner">
+<link rel="canonical" href="https://sebastian-jung.github.io/x-net/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="X-Net">
+<meta property="og:title" content="X-Net: Generative Dense Correspondences for Ambiguity-Aware 6D Object Pose Distributions">
+<meta property="og:description" content="X-Net generates complete dense surface-coordinate maps with flow matching; PnP turns each sample into a 6D pose, so repeated sampling recovers the pose distribution without symmetry annotations.">
+<meta property="og:url" content="https://sebastian-jung.github.io/x-net/">
+<meta property="og:image" content="https://sebastian-jung.github.io/x-net/assets/fig/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="X-Net: Generative Dense Correspondences for Ambiguity-Aware 6D Object Pose Distributions">
+<meta name="twitter:description" content="X-Net generates complete dense surface-coordinate maps with flow matching; PnP turns each sample into a 6D pose, so repeated sampling recovers the pose distribution without symmetry annotations.">
+<meta name="twitter:image" content="https://sebastian-jung.github.io/x-net/assets/fig/preview.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "ScholarlyArticle", "headline": "X-Net: Generative Dense Correspondences for Ambiguity-Aware 6D Object Pose Distributions", "description": "X-Net generates complete dense surface-coordinate maps with flow matching; PnP turns each sample into a 6D pose, so repeated sampling recovers the pose distribution without symmetry annotations.", "image": "https://sebastian-jung.github.io/x-net/assets/fig/preview.png", "url": "https://sebastian-jung.github.io/x-net/", "author": [{"@type": "Person", "name": "Sebastian Jung", "url": "https://sebastian-jung.github.io/"}, {"@type": "Person", "name": "Yasin Kirschstein", "url": "https://www.linkedin.com/in/yasin-kirschstein-9411122b9/"}, {"@type": "Person", "name": "Maximilian Ulmer", "url": "https://mwulmer.github.io/"}, {"@type": "Person", "name": "Benjamin Busam", "url": "https://www.cs.cit.tum.de/camp/members/benjamin-busam/"}, {"@type": "Person", "name": "Rudolph Triebel", "url": "https://scholar.google.com/citations?user=SuOUxjUAAAAJ&hl=de"}, {"@type": "Person", "name": "Maximilian Durner", "url": "https://madurner.github.io/"}], "keywords": "X-Net, 6D object pose estimation, pose distribution, object symmetry, flow matching, dense correspondences, BOP benchmark, BOP-Distrib, T-LESS, generative model"}</script>
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3.4' fill='%2310141c'/%3E%3Cpath fill='%23fff' d='M3.4 2.6h2.8L8 5.4l1.8-2.8h2.8L9.4 7.4l3.2 4.8H9.8L8 9.4l-1.8 2.8H3.4l3.2-4.8z'/%3E%3Crect x='3' y='13.2' width='3.4' height='1.4' fill='%23e0533d'/%3E%3Crect x='6.3' y='13.2' width='3.4' height='1.4' fill='%231f9e68'/%3E%3Crect x='9.6' y='13.2' width='3.4' height='1.4' fill='%232f6be0'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/IBMPlexSans-var.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Plex Sans"; src: url(assets/fonts/IBMPlexSans-var.woff2) format("woff2");
+  font-weight: 100 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Plex Sans"; src: url(assets/fonts/IBMPlexSans-400i.woff2) format("woff2");
+  font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url(assets/fonts/IBMPlexMono-400.woff2) format("woff2");
+  font-weight: 400; font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url(assets/fonts/IBMPlexMono-500.woff2) format("woff2");
+  font-weight: 500; font-display: swap; }
+
+:root {
+  --paper: #f5f7fa; --surface: #ffffff; --ink: #10141c; --ink-2: #4b5466; --ink-3: #737c8e;
+  --rule: #dfe4eb; --accent: #2348c8; --accent-ink: #ffffff; --x: #e0533d; --y: #1f9e68; --z: #2f6be0;
+  --shadow: 0 1px 2px rgb(16 20 28 / .05), 0 8px 24px rgb(16 20 28 / .06);
+  --radius: 10px; --wrap: 1120px;
+}
+/* day mode is the default; night mode only through the switch (data-theme="dark") */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b0e13; --surface: #131820; --ink: #e9edf3; --ink-2: #a3acbb; --ink-3: #7d8697;
+  --rule: #252c37; --accent: #8aa4ff; --accent-ink: #0b0e13;
+  --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .25);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 17px/1.6 "Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+img, video { display: block; max-width: 100%; height: auto; }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
+@media (max-width: 600px) { .wrap { padding: 0 16px; } }
+
+/* the x/y/z rule: the three coordinate channels X-Net generates */
+.xyz { display: inline-block; width: 30px; height: 3px; margin-right: 10px; vertical-align: middle;
+  background: linear-gradient(90deg, var(--x) 0 33.3%, var(--y) 33.3% 66.6%, var(--z) 66.6%);
+  border-radius: 2px; }
+.eyebrow { font: 500 12.5px/1 "Plex Mono", ui-monospace, monospace; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 14px; }
+
+/* hero */
+.hero { padding: 64px 0 40px; border-bottom: 1px solid var(--rule);
+  background: radial-gradient(1200px 500px at 85% -10%, rgb(47 107 224 / .08), transparent 60%),
+              var(--paper); }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
+@media (max-width: 900px) { .hero-grid { gap: 28px; } .hero { padding-top: 40px; } }
+h1 { font-weight: 500; font-size: clamp(26px, 3.2vw, 38px); line-height: 1.18; margin: 0 0 22px;
+  letter-spacing: -.01em; text-wrap: balance; }
+h1 .name { display: inline-block; font-weight: 600; font-size: 1.62em; letter-spacing: -.03em;
+  margin-bottom: 6px; padding-right: 2px; background: linear-gradient(92deg, var(--x), var(--z) 55%, var(--y));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.authors, .affs { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; }
+.authors { gap: 4px 18px; font-size: 17px; font-weight: 500; }
+.authors a { color: inherit; text-decoration: none; background-image: linear-gradient(var(--rule), var(--rule));
+  background-size: 100% 1px; background-position: 0 100%; background-repeat: no-repeat; }
+.authors a:hover { color: var(--accent); background-image: linear-gradient(currentColor, currentColor); }
+.affs { gap: 2px 16px; margin-top: 8px; font-size: 14px; color: var(--ink-2); }
+sup { font: 500 .66em/0 "Plex Mono", monospace; color: var(--ink-3); margin-left: 1px; }
+.affs sup { margin-right: 3px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px;
+  background: var(--ink); color: var(--paper); text-decoration: none; font-weight: 500; font-size: 15px;
+  border: 1px solid var(--ink); transition: transform .15s ease, background .15s ease; }
+.btn svg { width: 17px; height: 17px; }
+.btn:hover { transform: translateY(-1px); }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--rule); }
+.btn.ghost:hover { border-color: var(--ink-3); }
+.btn.is-soon { background: transparent; color: var(--ink-3); border-color: var(--rule); border-style: dashed;
+  cursor: default; }
+.btn.is-soon:hover { transform: none; }
+.btn small { font: 400 11.5px/1 "Plex Mono", monospace; color: var(--ink-3); }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:hover { transform: none; } }
+.hero-media { margin: 0; background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 14px; padding: 10px; box-shadow: var(--shadow); }
+.hero-media video { border-radius: 8px; width: 100%; aspect-ratio: 1432 / 592; background: #fff; }
+.hero-media figcaption { font-size: 13.5px; color: var(--ink-2); padding: 10px 6px 2px; }
+
+/* at a glance */
+.glance { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 40px;
+  border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.stat { padding: 22px 24px 20px 0; }
+.stat + .stat { padding-left: 24px; border-left: 1px solid var(--rule); }
+.num { font: 500 40px/1 "Plex Mono", monospace; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.what { font-weight: 500; margin-top: 10px; }
+.stat p { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); }
+@media (max-width: 1000px) and (min-width: 761px) { .glance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:nth-child(3) { padding-left: 0; border-left: 0; }
+  .stat:nth-child(n+3) { border-top: 1px solid var(--rule); } }
+@media (max-width: 760px) { .glance { grid-template-columns: 1fr; }
+  .stat, .stat + .stat { padding: 18px 0; border-left: 0; }
+  .stat + .stat { border-top: 1px solid var(--rule); } }
+
+/* sections */
+section[id] { padding-top: 76px; scroll-margin-top: 16px; }
+/* day / night switch */
+.theme-toggle { position: fixed; top: 14px; right: 14px; z-index: 20; width: 40px; height: 40px;
+  display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--rule);
+  background: var(--surface); color: var(--ink-2); box-shadow: var(--shadow); cursor: pointer;
+  transition: color .15s, border-color .15s; }
+.theme-toggle:hover { color: var(--ink); border-color: var(--ink-3); }
+.theme-toggle svg { width: 19px; height: 19px; }
+.theme-toggle .sun, .theme-toggle[data-mode="dark"] .moon { display: none; }
+@media (max-width: 900px) { .theme-toggle { position: absolute; } }   /* scrolls away, never covers text */
+.theme-toggle[data-mode="dark"] .sun { display: block; }
+@media (prefers-reduced-motion: reduce) { .theme-toggle { transition: none; } }
+/* closed-by-default block for secondary sections */
+details.more { margin-top: 76px; }
+details.more > summary { list-style: none; cursor: pointer; display: block; }
+details.more > summary::-webkit-details-marker { display: none; }
+.more-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 18px 22px; border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--surface); transition: border-color .15s; }
+details.more > summary:hover .more-bar { border-color: var(--ink-3); }
+.more-bar b { font-size: 18px; font-weight: 600; margin-right: 12px; }
+.more-bar small { font: 500 12.5px "Plex Mono", monospace; color: var(--ink-3); }
+.more-bar .chev { width: 12px; height: 12px; border-right: 2px solid var(--ink-2);
+  border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); transition: transform .2s; margin-top: -6px; }
+details.more[open] .more-bar .chev { transform: rotate(225deg); margin-top: 6px; }
+details.more > section[id]:first-of-type { padding-top: 48px; }
+@media (prefers-reduced-motion: reduce) { .more-bar, .more-bar .chev { transition: none; } }
+h2 { font-weight: 500; font-size: clamp(24px, 2.6vw, 30px); line-height: 1.2; margin: 0 0 12px;
+  letter-spacing: -.015em; text-wrap: balance; }
+h3 { font-weight: 600; font-size: 17px; margin: 0 0 6px; }
+h3.sub { margin: 48px 0 6px; font-size: 19px; font-weight: 500; }
+h3.sub.first { margin-top: 0; }
+.lead { color: var(--ink-2); max-width: 68ch; margin: 0 0 22px; }
+.note { font-size: 13.5px; color: var(--ink-3); max-width: 60ch; }
+.prose p { max-width: 66ch; margin: 0 0 14px; }
+.prose.cols { column-count: 2; column-gap: 48px; }
+.prose.cols p { max-width: none; }
+@media (max-width: 900px) { .prose.cols { column-count: 1; } }
+.tldr { font-size: 20px; line-height: 1.45; color: var(--ink); font-weight: 500; text-wrap: pretty;
+  padding-left: 16px; border-left: 3px solid; border-image: linear-gradient(var(--x), var(--y), var(--z)) 1; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.two.narrow-left { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+@media (max-width: 900px) { .two, .two.narrow-left { grid-template-columns: 1fr; gap: 24px; } }
+.panel { margin: 0; background: #fff; border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: 16px; box-shadow: var(--shadow); }
+.panel figcaption { color: #4b5466; font-size: 13.5px; margin-top: 12px; }
+.panel.wide { margin: 8px 0 28px; }
+.panel.radar { max-width: 560px; margin: 0 0 0 auto; padding: 14px 16px 16px; }
+#radar svg { width: 100%; height: auto; font-family: "Plex Sans", system-ui, sans-serif; }
+#radar .ring { fill: none; stroke: #e3e7ee; stroke-width: 1; }
+#radar .ring:last-of-type { stroke: #cfd5df; }
+#radar .tick { font: 400 10px "Plex Mono", monospace; fill: #8a93a3; }
+#radar .spoke { stroke: #e3e7ee; stroke-width: 1; transition: stroke .15s; }
+#radar .sector { fill: transparent; cursor: crosshair; }
+#radar .axl { font-size: 13px; fill: #4b5466; transition: fill .15s; }
+#radar .axl .sub { font-size: 9.5px; }
+#radar .wedge { stroke: none; } #radar .wedge.b-bop { fill: #f3e3bd; fill-opacity: .42; }
+#radar .wedge.b-dist { fill: #e1d9f1; fill-opacity: .45; }
+#radar .bench { fill: none; stroke-width: 9; stroke-linecap: round; }
+#radar .bench.b-bop { stroke: #e2c27a; } #radar .bench.b-dist { stroke: #c3b5e2; }
+#radar .divider { stroke: #a9b1bf; stroke-width: 1.2; stroke-dasharray: 4 4; }
+#radar .benchl, #radar .wedge, #radar .divider { pointer-events: none; }
+#radar .benchl text { font: 600 14px "Plex Sans", system-ui, sans-serif; fill: #fff; letter-spacing: .01em; }
+#radar .benchl.b-bop rect { fill: #b8892c; } #radar .benchl.b-dist rect { fill: #7b68ae; }
+#radar .m { pointer-events: visibleStroke; }
+#radar .area { fill: var(--c); fill-opacity: 0; stroke: var(--c); stroke-width: 1.6;
+  stroke-linejoin: round; transition: opacity .15s, stroke-width .15s, fill-opacity .15s; cursor: pointer; }
+#radar .m.ours .area { stroke-width: 2.8; fill-opacity: .12; }
+#radar .dot { fill: var(--c); stroke: #fff; stroke-width: 1.2; transition: r .15s; }
+#radar .vals { opacity: 0; transition: opacity .15s; pointer-events: none; }
+#radar .val { font: 500 11px "Plex Mono", monospace; fill: #10141c; paint-order: stroke;
+  stroke: #fff; stroke-width: 3px; }
+#radar.focus-m .m { opacity: .16; }
+#radar.focus-m .m.on { opacity: 1; }
+#radar.focus-m .m.on .area { stroke-width: 3; fill-opacity: .16; }
+#radar.focus-m .m.on .vals { opacity: 1; }
+#radar.focus-a .spoke.on { stroke: #10141c; stroke-width: 1.6; }
+#radar.focus-a .axl.on { fill: #10141c; font-weight: 600; }
+#radar.focus-a .dot.on { r: 6; }
+#radar .legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 4px; }
+#radar .lg { font: 500 13px "Plex Sans", sans-serif; color: #2b3040; background: #fff;
+  border: 1px solid #dfe4eb; border-radius: 999px; padding: 5px 11px 5px 9px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; }
+#radar .lg i { width: 14px; height: 3px; border-radius: 2px; background: var(--c); }
+@media (pointer: coarse) { #radar .lg { min-height: 40px; padding-left: 12px; padding-right: 12px; } }
+#radar .lg.on, #radar .lg:hover { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+#radar .readout { min-height: 132px; margin-top: 12px; padding: 12px 14px; background: #f6f8fb;
+  border-radius: 8px; font-size: 13.5px; color: #2b3040; }
+#radar .readout .hint { margin: 0; color: #737c8e; }
+#radar .readout h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+#radar .readout h4 small { font: 400 11.5px "Plex Mono", monospace; color: #737c8e; margin-left: 6px; }
+#radar .rows { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; }
+#radar .rows .n { white-space: nowrap; }
+#radar .rows .bar { height: 6px; border-radius: 3px; background: #e7ebf1; overflow: hidden; }
+#radar .rows .bar b { display: block; height: 100%; background: var(--c); border-radius: 3px; }
+#radar .rows .v { font: 500 12px "Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+#radar .rows .rk { font: 400 11px "Plex Mono", monospace; color: #737c8e; }
+@media (prefers-reduced-motion: reduce) { #radar * { transition: none !important; } }
+
+/* method steps */
+.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 820px) { .steps { grid-template-columns: 1fr; } }
+.steps li { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: 18px 18px 16px; }
+.steps .k { font: 500 12px/1 "Plex Mono", monospace; color: var(--ink-3); }
+.steps h3 { margin-top: 8px; }
+.steps p { margin: 0; font-size: 15px; color: var(--ink-2); }
+.steps li { cursor: default; transition: border-color .15s, box-shadow .15s; }
+.steps li.on { border-color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+.steps li:focus-visible { outline-offset: 2px; }
+/* method figure: hovering a step card washes out the rest of the figure */
+.mfig { position: relative; }
+.mfig img { display: block; width: 100%; height: auto; }
+.mfig-hl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mfig-hl .hl { opacity: 0; transition: opacity .2s ease; }
+.mfig-hl .wash { fill: #fff; fill-opacity: .78; }
+.mfig-hl .edge { fill: none; stroke: #2348c8; stroke-width: 3; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; }
+.mfig[data-step="1"] .hl[data-step="1"], .mfig[data-step="2"] .hl[data-step="2"],
+.mfig[data-step="3"] .hl[data-step="3"] { opacity: 1; }
+.mfig-hl .hit { fill: transparent; pointer-events: all; cursor: default; }
+.mfig-hl .flow { opacity: 0; transition: opacity .25s ease; }
+.mfig[data-step="2"] .flow[data-step="2"] { opacity: 1; }
+.mfig-hl .dot-loop { fill: #c0392b; stroke: #fff; stroke-width: 2.5; }
+.mfig-hl .heun { fill: #2348c8; fill-opacity: .08; stroke: #2348c8; stroke-width: 2.5; }
+@media (prefers-reduced-motion: reduce) { .mfig-hl .flow { display: none; } }
+@media (prefers-reduced-motion: reduce) { .mfig-hl .hl, .steps li { transition: none; } }
+
+/* media tiles */
+.tiles { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.tiles.flow { grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); }
+.tiles.videos.one { grid-template-columns: minmax(0, 900px); justify-content: center; }
+.tiles.flow.one { grid-template-columns: minmax(0, 760px); justify-content: center; }
+.tiles.videos { margin-top: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); }
+.tiles.two-up { grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+.tile { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: 8px; overflow: hidden; }
+.tile video, .tile img { width: 100%; border-radius: 6px; background: #fff; }
+.tile figcaption { font-size: 14px; font-weight: 500; padding: 8px 4px 2px; display: flex;
+  justify-content: space-between; gap: 12px; }
+.tile figcaption span { font: 400 12.5px/1.6 "Plex Mono", monospace; color: var(--ink-3); text-align: right; }
+
+/* distributions */
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.tabs button { font: inherit; text-align: left; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: var(--radius); padding: 10px 14px; cursor: pointer;
+  display: grid; gap: 2px; min-width: 170px; }
+.tabs button b { font-weight: 500; font-size: 15px; }
+.tabs button span { font: 400 12.5px/1.4 "Plex Mono", monospace; color: var(--ink-3); }
+.tabs button[aria-selected="true"] { border-color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent); }
+.dist { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.dist figure.draws { grid-column: 1 / -1; }
+@media (max-width: 760px) { .dist { grid-template-columns: 1fr; } }
+.dist figure { margin: 0; background: #fff; border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: 10px; }
+.dist figcaption { font: 500 12px/1.4 "Plex Mono", monospace; color: #5b6475; margin-bottom: 8px;
+  letter-spacing: .02em; }
+.dist img, .dist video { width: 100%; image-rendering: auto; }
+
+.panel.mug { margin: 4px 0 8px; padding: 12px; }
+.panel.mug video { width: 100%; border-radius: 6px; }
+
+/* AR table */
+table.ar { border-collapse: collapse; width: 100%; max-width: 380px; font-variant-numeric: tabular-nums; }
+.ar th, .ar td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: right; }
+.ar th[scope=row], .ar thead th:first-child { text-align: left; font-weight: 500; }
+.ar thead th { font: 500 12px/1.2 "Plex Mono", monospace; color: var(--ink-3); text-transform: uppercase;
+  letter-spacing: .06em; }
+.ar td { font-family: "Plex Mono", monospace; }
+.ar tfoot th, .ar tfoot td { border-bottom: 0; border-top: 2px solid var(--ink); font-weight: 600; }
+
+/* SYMBOP */
+.stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 18px; }
+.stepper .tabs { margin-bottom: 0; }
+.stepper .tabs button { min-width: 0; text-transform: capitalize; }
+.stepper .nav { display: flex; align-items: center; gap: 10px; }
+.stepper .nav button { font: 500 16px/1 "Plex Sans", sans-serif; width: 38px; height: 38px; border-radius: 50%;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--rule); cursor: pointer; }
+.stepper .nav button:hover { border-color: var(--ink-3); }
+.stepper .count { font: 500 13px "Plex Mono", monospace; color: var(--ink-3); min-width: 3.2em; text-align: center; }
+.pair { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+
+/* citation */
+.bib { position: relative; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); }
+.bib pre { margin: 0; padding: 20px 22px; overflow-x: auto; font: 400 13.5px/1.6 "Plex Mono", monospace; }
+.copy { position: absolute; top: 10px; right: 10px; font: 500 12.5px/1 "Plex Mono", monospace;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px;
+  padding: 7px 10px; cursor: pointer; }
+
+footer { margin-top: 96px; border-top: 1px solid var(--rule); padding: 28px 0 40px; color: var(--ink-3);
+  font-size: 13.5px; }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+</style>
+<script>try { const t = localStorage.getItem('xnet-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<button class="theme-toggle" type="button" aria-label="Switch to dark mode">
+  <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+  <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+</button>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>6D object pose estimation</p>
+      <h1><span class="name">X-Net</span><br>Generative Dense Correspondences for Ambiguity-Aware 6D
+      Object Pose Distributions</h1>
+      <ul class="authors"><li><a href="https://sebastian-jung.github.io/" target="_blank" rel="noopener">Sebastian Jung</a><sup>1,3</sup></li><li><a href="https://www.linkedin.com/in/yasin-kirschstein-9411122b9/" target="_blank" rel="noopener">Yasin Kirschstein</a><sup>2</sup></li><li><a href="https://mwulmer.github.io/" target="_blank" rel="noopener">Maximilian Ulmer</a><sup>1</sup></li><li><a href="https://www.cs.cit.tum.de/camp/members/benjamin-busam/" target="_blank" rel="noopener">Benjamin Busam</a><sup>2,4</sup></li><li><a href="https://scholar.google.com/citations?user=SuOUxjUAAAAJ&amp;hl=de" target="_blank" rel="noopener">Rudolph Triebel</a><sup>3,1</sup></li><li><a href="https://madurner.github.io/" target="_blank" rel="noopener">Maximilian Durner</a><sup>1</sup></li></ul>
+      <ul class="affs"><li><sup>1</sup>German Aerospace Center (DLR)</li><li><sup>2</sup>Technical University of Munich (TUM)</li><li><sup>3</sup>Karlsruhe Institute of Technology (KIT)</li><li><sup>4</sup>Munich Center for Machine Learning (MCML)</li></ul>
+      <div class="buttons">
+        <span class="btn is-soon" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M9 5h10v10" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span>arXiv</span><small>coming soon</small></span>
+        <span class="btn is-soon" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span>Code &amp; checkpoints</span><small>coming soon</small></span>
+        <a class="btn ghost" href="#cite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h5v5H8l-2 4M14 7h5v5h-3l-2 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span>Cite</span></a>
+      </div>
+    </div>
+    <figure class="hero-media">
+      <video class="loop" src="assets/video/hero_modes.mp4" autoplay muted loop playsinline preload="metadata" aria-label="X-Net draws turning from Gaussian noise into object surfaces for an unambiguous object, an object with four valid poses and a rotationally symmetric object"></video>
+    </figure>
+  </div>
+</header>
+<section class="glance wrap" aria-label="Results at a glance"><div class="stat"><div class="num">0.724</div><div class="what">mean AR, 7 BOP-core datasets</div><p>Best among PBR-trained RGB methods; 0.845 with ICP depth refinement.</p></div><div class="stat"><div class="num">0.534</div><div class="what">precision (MSD) of the pose set</div><p>BOP-Distrib, T-LESS: next best distribution method 0.328, at competitive recall.</p></div><div class="stat"><div class="num">#1</div><div class="what">single pose on BOP-Distrib</div><p>Among RGB methods on per-image ground truth for T-LESS.</p></div><div class="stat"><div class="num">113 ms</div><div class="what">per single pose</div><p>6 Heun steps and PnP per crop on an RTX 3090.</p></div></section>
+<section id="abstract" class="wrap">
+  <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>Abstract</p>
+    <div class="prose cols">
+      <p>Estimating 6D object poses from a single RGB image is inherently ambiguous under geometric
+      symmetry, partial occlusion, or unobservable features. While state-of-the-art pose estimators
+      deliver high precision on standard benchmarks, they predict a single hypothesis, rely on
+      explicit symmetry annotations during training, and commit to one pose when key features are
+      unobservable. Conversely, multi-modal distribution models offer high recall but suffer from
+      low precision. We present X-Net, a generative network for model-based 6D pose estimation from
+      RGB images that bridges this gap.</p>
+      <p>Rather than modeling each pixel's correspondences independently or operating directly in
+      SE(3), X-Net learns a joint distribution over complete dense surface-coordinate maps and object
+      masks. Each sample, a correspondence hypothesis over all pixels, is mapped to a pose via
+      Perspective-n-Point (PnP), allowing repeated sampling to naturally recover the underlying pose
+      distribution without explicit symmetry supervision during training.</p>
+      <p>On BOP-Distrib's per-image ground truth for T-LESS, X-Net's single-pose variant ranks first
+      among RGB methods, and its sample set reaches higher precision than other distribution methods
+      while maintaining competitive recall. Across the seven BOP-core datasets, X-Net achieves the
+      best mean Average Recall (AR) among PBR-trained RGB methods, with and without depth
+      refinement.</p>
+    </div>
+
+</section>
+<section id="method" class="wrap">
+  <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>Method</p>
+  <h2>Jointly Generating Dense Correspondences</h2>
+  <p class="lead">Symmetry makes the correct correspondence of a pixel depend on the correspondences
+  of all other pixels. X-Net therefore generates the whole map jointly: every sample is one
+  self-consistent hypothesis, and ambiguity appears as variety between samples.</p>
+  <figure class="panel wide"><div class="mfig" id="mfig"><img src="assets/fig/method.png"
+    alt="X-Net architecture: image crop and noisy state are patchified; a transformer denoiser
+    conditioned on DINOv3 features predicts the clean state; Heun sampling; PnP and RANSAC map each
+    draw to a pose" width="1450" height="688"><svg class="mfig-hl" viewBox="0 0 1450 688" aria-hidden="true" preserveAspectRatio="none"><g class="hl" data-step="1"><path class="wash" fill-rule="evenodd" d="M0 0H1450V688H0ZM30 32Q30 22 40 22L1425 22Q1435 22 1435 32L1435 362Q1435 372 1425 372L40 372Q30 372 30 362Z"/><path class="edge" d="M30 32Q30 22 40 22L1425 22Q1435 22 1435 32L1435 362Q1435 372 1425 372L40 372Q30 372 30 362Z"/></g><g class="hl" data-step="2"><path class="wash" fill-rule="evenodd" d="M0 0H1450V688H0ZM30 380Q30 370 40 370L1425 370Q1435 370 1435 380L1435 398Q1435 408 1425 408L600 408Q590 408 590 418L590 658Q590 668 580 668L40 668Q30 668 30 658Z"/><path class="edge" d="M30 380Q30 370 40 370L1425 370Q1435 370 1435 380L1435 398Q1435 408 1425 408L600 408Q590 408 590 418L590 658Q590 668 580 668L40 668Q30 668 30 658Z"/></g><g class="hl" data-step="3"><path class="wash" fill-rule="evenodd" d="M0 0H1450V688H0ZM655 418Q655 408 665 408L1425 408Q1435 408 1435 418L1435 642Q1435 652 1425 652L665 652Q655 652 655 642Z"/><path class="edge" d="M655 418Q655 408 665 408L1425 408Q1435 408 1435 418L1435 642Q1435 652 1425 652L665 652Q655 652 655 642Z"/></g><g class="flow" data-step="2"><rect class="heun" y="439" width="62" height="166" rx="8"><animate attributeName="x" values="127;189;253;315;379;441;505" keyTimes="0.0000;0.1429;0.2857;0.4286;0.5714;0.7143;0.8571" dur="8.40s" calcMode="discrete" repeatCount="indefinite"/></rect><circle class="dot-loop" r="6"><animateMotion dur="1.2s" repeatCount="indefinite" path="M1255 330V383H52V292H72"/><animate attributeName="opacity" values="1;0" keyTimes="0;0.8571" dur="8.40s" calcMode="discrete" repeatCount="indefinite"/></circle></g><path class="hit" data-step="1" d="M30 32Q30 22 40 22L1425 22Q1435 22 1435 32L1435 362Q1435 372 1425 372L40 372Q30 372 30 362Z"/><path class="hit" data-step="2" d="M30 380Q30 370 40 370L1425 370Q1435 370 1435 380L1435 398Q1435 408 1425 408L600 408Q590 408 590 418L590 658Q590 668 580 668L40 668Q30 668 30 658Z"/><path class="hit" data-step="3" d="M655 418Q655 408 665 408L1425 408Q1435 408 1435 418L1435 642Q1435 652 1425 652L665 652Q655 652 655 642Z"/></svg></div></figure>
+  <ol class="steps" id="msteps"><li data-step="1" tabindex="0"><span class="k">(a)</span><h3>X-Net architecture</h3><p>One network pass: a transformer, conditioned on DINOv3 features of the RGB crop, takes a noisy state and predicts the clean one, a 3D surface coordinate for every pixel plus the object's amodal and visible masks.</p></li><li data-step="2" tabindex="0"><span class="k">(b)</span><h3>Sample</h3><p>Six Heun steps carry Gaussian noise to a draw: one complete, self-consistent coordinate map. Fresh noise gives another, independent draw.</p></li><li data-step="3" tabindex="0"><span class="k">(c)</span><h3>Solve</h3><p>PnP with RANSAC turns each draw into a 6D pose. The draw with the most inliers is the single pose; merging nearby draws gives the weighted modes of the distribution.</p></li></ol>
+</section>
+<section id="distributions" class="wrap">
+  <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>Pose distributions</p>
+  <h2>Pose Distributions Learned Without Symmetry Annotations</h2>
+  <p class="lead">X-Net is trained without symmetry annotations and learns pose distributions
+  intrinsically: the predicted pose distribution depends only on what the image shows.</p>
+  
+  <figure class="panel mug">
+    <video class="loop" src="assets/video/ycbv_mug_posterior_orbit.mp4" autoplay muted loop playsinline preload="metadata" aria-label="YCB-V mug: cameras sampled by X-Net around the mug for a visible and two hidden handles"></video>
+    
+  </figure>
+  <h3 class="sub">Pose distributions on BOP-Distrib (T-LESS)</h3>
+  <p class="lead">BOP-Distrib annotates every T-LESS test instance with the set of poses that are
+  valid for that image. Symmetric poses share one silhouette, so poses are shown as coordinate maps:
+  a different coloring of the same outline is a different pose.</p>
+  <div class="tabs" role="tablist" aria-label="Examples"><button role="tab" id="t0" aria-controls="p0" aria-selected="true" tabindex="0"><b>One valid pose</b><span>T-LESS object 5</span></button><button role="tab" id="t1" aria-controls="p1" aria-selected="false" tabindex="-1"><b>A few valid poses</b><span>T-LESS object 27</span></button><button role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1"><b>A few valid poses</b><span>T-LESS object 9</span></button><button role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1"><b>A continuum of poses</b><span>T-LESS object 14</span></button></div>
+  
+    <div role="tabpanel" id="p0" aria-labelledby="t0">
+      <div class="dist">
+        <figure><figcaption>X-Net modes, with their probability</figcaption>
+          <img src="assets/distrib/tless_obj5_000002_000003_0_modes.png" alt="X-Net's pose modes as coordinate maps"></figure>
+        <figure><figcaption>BOP-Distrib valid poses</figcaption>
+          <img src="assets/distrib/tless_obj5_000002_000003_0_gt.png" alt="Ground-truth valid poses as coordinate maps"></figure>
+        <figure class="draws"><figcaption>Eight draws, from noise to coordinate maps</figcaption>
+          <video class="loop" src="assets/distrib/tless_obj5_000002_000003_0_denoise.mp4" autoplay muted loop playsinline preload="metadata" aria-label="Eight draws denoising"></video></figure>
+      </div>
+    </div>
+    <div role="tabpanel" id="p1" aria-labelledby="t1" hidden>
+      <div class="dist">
+        <figure><figcaption>X-Net modes, with their probability</figcaption>
+          <img data-src="assets/distrib/tless_obj27_000005_000450_4_modes.png" alt="X-Net's pose modes as coordinate maps"></figure>
+        <figure><figcaption>BOP-Distrib valid poses</figcaption>
+          <img data-src="assets/distrib/tless_obj27_000005_000450_4_gt.png" alt="Ground-truth valid poses as coordinate maps"></figure>
+        <figure class="draws"><figcaption>Eight draws, from noise to coordinate maps</figcaption>
+          <video class="loop" src="assets/distrib/tless_obj27_000005_000450_4_denoise.mp4" muted loop playsinline preload="none" aria-label="Eight draws denoising"></video></figure>
+      </div>
+    </div>
+    <div role="tabpanel" id="p2" aria-labelledby="t2" hidden>
+      <div class="dist">
+        <figure><figcaption>X-Net modes, with their probability</figcaption>
+          <img data-src="assets/distrib/tless_obj9_000005_000171_2_modes.png" alt="X-Net's pose modes as coordinate maps"></figure>
+        <figure><figcaption>BOP-Distrib valid poses</figcaption>
+          <img data-src="assets/distrib/tless_obj9_000005_000171_2_gt.png" alt="Ground-truth valid poses as coordinate maps"></figure>
+        <figure class="draws"><figcaption>Eight draws, from noise to coordinate maps</figcaption>
+          <video class="loop" src="assets/distrib/tless_obj9_000005_000171_2_denoise.mp4" muted loop playsinline preload="none" aria-label="Eight draws denoising"></video></figure>
+      </div>
+    </div>
+    <div role="tabpanel" id="p3" aria-labelledby="t3" hidden>
+      <div class="dist">
+        <figure><figcaption>X-Net modes, with their probability</figcaption>
+          <img data-src="assets/distrib/tless_obj14_000016_000055_4_modes.png" alt="X-Net's pose modes as coordinate maps"></figure>
+        <figure><figcaption>BOP-Distrib valid poses</figcaption>
+          <img data-src="assets/distrib/tless_obj14_000016_000055_4_gt.png" alt="Ground-truth valid poses as coordinate maps"></figure>
+        <figure class="draws"><figcaption>Eight draws, from noise to coordinate maps</figcaption>
+          <video class="loop" src="assets/distrib/tless_obj14_000016_000055_4_denoise.mp4" muted loop playsinline preload="none" aria-label="Eight draws denoising"></video></figure>
+      </div>
+    </div>
+</section>
+<section id="bop-results" class="wrap">
+  <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>Results</p>
+  <h2>BOP-Results</h2>
+  <p class="lead">Each test image is estimated independently from the BOP default detections and
+  played in recording order. No tracking, no temporal smoothing.</p>
+  <div class="stepper">
+    <div class="tabs" role="tablist" aria-label="Datasets"><button role="tab" id="bt0" aria-controls="bp0" aria-selected="true" tabindex="0"><b>LM-O</b></button><button role="tab" id="bt1" aria-controls="bp1" aria-selected="false" tabindex="-1"><b>T-LESS</b></button><button role="tab" id="bt2" aria-controls="bp2" aria-selected="false" tabindex="-1"><b>TUD-L</b></button><button role="tab" id="bt3" aria-controls="bp3" aria-selected="false" tabindex="-1"><b>IC-BIN</b></button><button role="tab" id="bt4" aria-controls="bp4" aria-selected="false" tabindex="-1"><b>ITODD</b></button><button role="tab" id="bt5" aria-controls="bp5" aria-selected="false" tabindex="-1"><b>HB</b></button></div>
+    <div class="nav"><button type="button" class="prev" aria-label="Previous">&#8592;</button>
+      <span class="count" aria-live="polite">1 / 6</span>
+      <button type="button" class="next" aria-label="Next">&#8594;</button></div>
+  </div>
+  <div role="tabpanel" id="bp0" aria-labelledby="bt0"><div class="tiles videos one"><figure class="tile"><video src="assets/video/lmo_scene2.mp4" data-rate="0.4" controls muted loop playsinline preload="metadata"></video><figcaption>LM-O <span>200 test images, 8 objects</span></figcaption></figure></div></div><div role="tabpanel" id="bp1" aria-labelledby="bt1" hidden><div class="tiles videos one"><figure class="tile"><video src="assets/video/tless_scene7.mp4" controls muted loop playsinline preload="none"></video><figcaption>T-LESS <span>50 test images, 8 objects</span></figcaption></figure></div></div><div role="tabpanel" id="bp2" aria-labelledby="bt2" hidden><div class="tiles videos one"><figure class="tile"><video src="assets/video/tudl_scene1.mp4" data-rate="0.5" controls muted loop playsinline preload="none"></video><figcaption>TUD-L <span>120 test images, 1 objects</span></figcaption></figure></div></div><div role="tabpanel" id="bp3" aria-labelledby="bt3" hidden><div class="tiles videos one"><figure class="tile"><video src="assets/video/icbin_scene1.mp4" data-rate="0.8" controls muted loop playsinline preload="none"></video><figcaption>IC-BIN <span>50 test images, 1 objects</span></figcaption></figure></div></div><div role="tabpanel" id="bp4" aria-labelledby="bt4" hidden><div class="tiles videos one"><figure class="tile"><video src="assets/video/itodd_scene1.mp4" data-rate="2" controls muted loop playsinline preload="none"></video><figcaption>ITODD <span>60 test images, 28 objects</span></figcaption></figure></div></div><div role="tabpanel" id="bp5" aria-labelledby="bt5" hidden><div class="tiles videos one"><figure class="tile"><video src="assets/video/hb_scene13_images.mp4" data-rate="0.6667" controls muted loop playsinline preload="none"></video><figcaption>HB <span>100 test images, 8 objects</span></figcaption></figure></div></div>
+  <h3 class="sub">Tracking on YCB-V</h3>
+  <p class="lead">Ground-truth boxes are used only in the first frame; afterwards each box follows
+  its object as the projection of the previous pose.</p>
+  <div class="tiles videos two-up"><figure class="tile"><video src="assets/video/ycbv_scene48.mp4" controls muted loop playsinline preload="metadata"></video><figcaption>YCB-V scene 48 <span>300 frames, 5 objects, tracked</span></figcaption></figure><figure class="tile"><video src="assets/video/ycbv_scene55.mp4" controls muted loop playsinline preload="metadata"></video><figcaption>YCB-V scene 55 <span>300 frames, 6 objects, tracked</span></figcaption></figure></div>
+</section>
+<section id="results" class="wrap">
+  <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>Benchmark</p>
+  <h2>BOP-core benchmark</h2>
+  <div class="two narrow-left">
+    <div>
+      <p class="lead">Average Recall per dataset, BOP default detections, PBR training. One network
+      per object; a single pose is the draw with the most PnP inliers.</p>
+      <table class="ar"><thead><tr><th scope=col>Dataset</th><th scope=col>RGB</th>
+      <th scope=col>+ ICP</th></tr></thead><tbody><tr><th scope=row>LM-O</th><td>0.722</td><td>0.797</td></tr><tr><th scope=row>T-LESS</th><td>0.840</td><td>0.888</td></tr><tr><th scope=row>TUD-L</th><td>0.770</td><td>0.945</td></tr><tr><th scope=row>IC-BIN</th><td>0.582</td><td>0.707</td></tr><tr><th scope=row>ITODD</th><td>0.516</td><td>0.710</td></tr><tr><th scope=row>HB</th><td>0.898</td><td>0.942</td></tr><tr><th scope=row>YCB-V</th><td>0.739</td><td>0.923</td></tr></tbody>
+      <tfoot><tr><th scope=row>Mean</th><td>0.724</td><td>0.845</td></tr></tfoot></table>
+      <p class="note">Both means are the best among PBR-trained RGB methods, with and without depth
+      refinement. The full table with all baselines and PBR+real training is in the paper.</p>
+    </div>
+    <div>
+
+  <figure class="panel radar" id="radar">
+    <svg viewBox="0 64 600 410" role="img" aria-labelledby="radar-title">
+      <title id="radar-title">RGB methods on T-LESS under BOP and BOP-Distrib: X-Net is first or
+      second on every axis</title>
+      <path class="wedge b-bop" d="M300,268 L300.0,86.0 A182,182 0 0 1 457.6,359.0 Z"/><path class="bench b-bop" d="M309.8,80.3 A188,188 0 0 1 467.5,353.4"/><path class="wedge b-dist" d="M300,268 L457.6,359.0 A182,182 0 1 1 300.0,86.0 Z"/><path class="bench b-dist" d="M457.7,370.4 A188,188 0 1 1 290.2,80.3"/><line class="divider" x1="300" y1="268" x2="300.0" y2="72.0"/><line class="divider" x1="300" y1="268" x2="469.7" y2="366.0"/><polygon class="ring" points="322.0,229.9 344.0,268.0 322.0,306.1 278.0,306.1 256.0,268.0 278.0,229.9"/><polygon class="ring" points="344.0,191.8 388.0,268.0 344.0,344.2 256.0,344.2 212.0,268.0 256.0,191.8"/><polygon class="ring" points="366.0,153.7 432.0,268.0 366.0,382.3 234.0,382.3 168.0,268.0 234.0,153.7"/><polygon class="ring" points="388.0,115.6 476.0,268.0 388.0,420.4 212.0,420.4 124.0,268.0 212.0,115.6"/><text class="tick" x="328.0" y="232.9">0.25</text><text class="tick" x="350.0" y="194.8">0.50</text><text class="tick" x="372.0" y="156.7">0.75</text><line class="spoke" data-a="0" x1="300" y1="268" x2="388.0" y2="115.6"/><path class="sector" data-a="0" d="M300,268 L300.0,52.0 A216,216 0 0 1 487.1,160.0 Z"/><text class="axl" data-a="0" x="399.4" y="99.8" text-anchor="start">MSSD</text><line class="spoke" data-a="1" x1="300" y1="268" x2="476.0" y2="268.0"/><path class="sector" data-a="1" d="M300,268 L487.1,160.0 A216,216 0 0 1 487.1,376.0 Z"/><text class="axl" data-a="1" x="498.9" y="272.0" text-anchor="start">MSPD</text><line class="spoke" data-a="2" x1="300" y1="268" x2="388.0" y2="420.4"/><path class="sector" data-a="2" d="M300,268 L487.1,376.0 A216,216 0 0 1 300.0,484.0 Z"/><text class="axl" data-a="2" x="399.4" y="444.2" text-anchor="start">single-pose MSPD</text><line class="spoke" data-a="3" x1="300" y1="268" x2="212.0" y2="420.4"/><path class="sector" data-a="3" d="M300,268 L300.0,484.0 A216,216 0 0 1 112.9,376.0 Z"/><text class="axl" data-a="3" x="200.6" y="444.2" text-anchor="end">single-pose MSSD</text><line class="spoke" data-a="4" x1="300" y1="268" x2="124.0" y2="268.0"/><path class="sector" data-a="4" d="M300,268 L112.9,376.0 A216,216 0 0 1 112.9,160.0 Z"/><text class="axl" data-a="4" x="101.1" y="272.0" text-anchor="end">precision P<tspan class="sub" dy="3">MPD</tspan></text><line class="spoke" data-a="5" x1="300" y1="268" x2="212.0" y2="115.6"/><path class="sector" data-a="5" d="M300,268 L112.9,160.0 A216,216 0 0 1 300.0,52.0 Z"/><text class="axl" data-a="5" x="200.6" y="99.8" text-anchor="end">recall R<tspan class="sub" dy="3">MPD</tspan></text><g class="benchl b-bop"><rect x="465.2" y="147.0" width="47.2" height="24" rx="12"/><text x="488.8" y="164.0" text-anchor="middle">BOP</text></g><g class="benchl b-dist"><rect x="54.0" y="365.0" width="114.4" height="24" rx="12"/><text x="111.2" y="382.0" text-anchor="middle">BOP-Distrib</text></g><g class="m" data-m="0" style="--c:#e87ba4"><polygon class="area" points="353.9,174.7 432.5,268.0 363.0,377.1 249.1,356.1 201.6,268.0 251.2,183.4"/><circle class="dot" data-a="0" cx="353.9" cy="174.7" r="3.4"/><circle class="dot" data-a="1" cx="432.5" cy="268.0" r="3.4"/><circle class="dot" data-a="2" cx="363.0" cy="377.1" r="3.4"/><circle class="dot" data-a="3" cx="249.1" cy="356.1" r="3.4"/><circle class="dot" data-a="4" cx="201.6" cy="268.0" r="3.4"/><circle class="dot" data-a="5" cx="251.2" cy="183.4" r="3.4"/><g class="vals"><text class="val" data-a="0" x="353.9" y="166.7" text-anchor="middle">0.612</text><text class="val" data-a="1" x="432.5" y="260.0" text-anchor="middle">0.753</text><text class="val" data-a="2" x="363.0" y="369.1" text-anchor="middle">0.716</text><text class="val" data-a="3" x="249.1" y="348.1" text-anchor="middle">0.578</text><text class="val" data-a="4" x="201.6" y="260.0" text-anchor="middle">0.559</text><text class="val" data-a="5" x="251.2" y="175.4" text-anchor="middle">0.555</text></g></g><g class="m" data-m="1" style="--c:#1baf7a"><polygon class="area" points="352.9,176.4 462.3,268.0 367.0,384.0 257.5,341.6 192.3,268.0 221.2,131.6"/><circle class="dot" data-a="0" cx="352.9" cy="176.4" r="3.4"/><circle class="dot" data-a="1" cx="462.3" cy="268.0" r="3.4"/><circle class="dot" data-a="2" cx="367.0" cy="384.0" r="3.4"/><circle class="dot" data-a="3" cx="257.5" cy="341.6" r="3.4"/><circle class="dot" data-a="4" cx="192.3" cy="268.0" r="3.4"/><circle class="dot" data-a="5" cx="221.2" cy="131.6" r="3.4"/><g class="vals"><text class="val" data-a="0" x="352.9" y="168.4" text-anchor="middle">0.601</text><text class="val" data-a="1" x="462.3" y="260.0" text-anchor="middle">0.922</text><text class="val" data-a="2" x="367.0" y="376.0" text-anchor="middle">0.761</text><text class="val" data-a="3" x="257.5" y="333.6" text-anchor="middle">0.483</text><text class="val" data-a="4" x="192.3" y="260.0" text-anchor="middle">0.612</text><text class="val" data-a="5" x="221.2" y="123.6" text-anchor="middle">0.895</text></g></g><g class="m" data-m="2" style="--c:#52514e"><polygon class="area" points="368.4,149.6 461.9,268.0 355.3,363.7 255.4,345.3 217.5,268.0 274.3,223.5"/><circle class="dot" data-a="0" cx="368.4" cy="149.6" r="3.4"/><circle class="dot" data-a="1" cx="461.9" cy="268.0" r="3.4"/><circle class="dot" data-a="2" cx="355.3" cy="363.7" r="3.4"/><circle class="dot" data-a="3" cx="255.4" cy="345.3" r="3.4"/><circle class="dot" data-a="4" cx="217.5" cy="268.0" r="3.4"/><circle class="dot" data-a="5" cx="274.3" cy="223.5" r="3.4"/><g class="vals"><text class="val" data-a="0" x="368.4" y="141.6" text-anchor="middle">0.777</text><text class="val" data-a="1" x="461.9" y="260.0" text-anchor="middle">0.920</text><text class="val" data-a="2" x="355.3" y="355.7" text-anchor="middle">0.628</text><text class="val" data-a="3" x="255.4" y="337.3" text-anchor="middle">0.507</text><text class="val" data-a="4" x="217.5" y="260.0" text-anchor="middle">0.469</text><text class="val" data-a="5" x="274.3" y="215.5" text-anchor="middle">0.292</text></g></g><g class="m" data-m="3" style="--c:#eb6834"><polygon class="area" points="373.0,141.6 468.6,268.0 357.4,367.4 252.7,350.0 210.5,268.0 272.4,220.2"/><circle class="dot" data-a="0" cx="373.0" cy="141.6" r="3.4"/><circle class="dot" data-a="1" cx="468.6" cy="268.0" r="3.4"/><circle class="dot" data-a="2" cx="357.4" cy="367.4" r="3.4"/><circle class="dot" data-a="3" cx="252.7" cy="350.0" r="3.4"/><circle class="dot" data-a="4" cx="210.5" cy="268.0" r="3.4"/><circle class="dot" data-a="5" cx="272.4" cy="220.2" r="3.4"/><g class="vals"><text class="val" data-a="0" x="373.0" y="133.6" text-anchor="middle">0.829</text><text class="val" data-a="1" x="468.6" y="260.0" text-anchor="middle">0.958</text><text class="val" data-a="2" x="357.4" y="359.4" text-anchor="middle">0.652</text><text class="val" data-a="3" x="252.7" y="342.0" text-anchor="middle">0.538</text><text class="val" data-a="4" x="210.5" y="260.0" text-anchor="middle">0.508</text><text class="val" data-a="5" x="272.4" y="212.2" text-anchor="middle">0.314</text></g></g><g class="m ours" data-m="4" style="--c:#2a78d6"><polygon class="area" points="370.9,145.3 466.0,268.0 376.4,400.2 234.9,380.7 157.8,268.0 223.1,134.9"/><circle class="dot" data-a="0" cx="370.9" cy="145.3" r="3.4"/><circle class="dot" data-a="1" cx="466.0" cy="268.0" r="3.4"/><circle class="dot" data-a="2" cx="376.4" cy="400.2" r="3.4"/><circle class="dot" data-a="3" cx="234.9" cy="380.7" r="3.4"/><circle class="dot" data-a="4" cx="157.8" cy="268.0" r="3.4"/><circle class="dot" data-a="5" cx="223.1" cy="134.9" r="3.4"/><g class="vals"><text class="val" data-a="0" x="370.9" y="137.3" text-anchor="middle">0.805</text><text class="val" data-a="1" x="466.0" y="260.0" text-anchor="middle">0.943</text><text class="val" data-a="2" x="376.4" y="392.2" text-anchor="middle">0.868</text><text class="val" data-a="3" x="234.9" y="372.7" text-anchor="middle">0.740</text><text class="val" data-a="4" x="157.8" y="260.0" text-anchor="middle">0.808</text><text class="val" data-a="5" x="223.1" y="126.9" text-anchor="middle">0.874</text></g></g>
+    </svg>
+    <div class="legend" role="group" aria-label="Highlight a method"><button type="button" class="lg" data-m="0" style="--c:#e87ba4"><i></i>SpyroPose</button><button type="button" class="lg" data-m="1" style="--c:#1baf7a"><i></i>LiePose</button><button type="button" class="lg" data-m="2" style="--c:#52514e"><i></i>ZebraPose</button><button type="button" class="lg" data-m="3" style="--c:#eb6834"><i></i>HccePose</button><button type="button" class="lg" data-m="4" style="--c:#2a78d6"><i></i>X-Net (ours)</button></div>
+    <div class="readout" aria-live="polite"><p class="hint">Hover or tap a method or an axis.</p></div>
+    <script type="application/json" id="radar-data">{"methods": ["SpyroPose", "LiePose", "ZebraPose", "HccePose", "X-Net"], "colors": ["#e87ba4", "#1baf7a", "#52514e", "#eb6834", "#2a78d6"], "values": [[0.612, 0.753, 0.716, 0.578, 0.559, 0.555], [0.601, 0.922, 0.761, 0.483, 0.612, 0.895], [0.777, 0.92, 0.628, 0.507, 0.4687358469114356, 0.2921116405350167], [0.8290000000000001, 0.958, 0.652, 0.5379999999999999, 0.5082581222880204, 0.3136033323610376], [0.8052467694223884, 0.9432508173750582, 0.8676319476879962, 0.7397010742643624, 0.8080041883807121, 0.8735329759774912]], "axes": ["MSSD", "MSPD", "single-pose MSPD", "single-pose MSSD", "precision P<sub>MPD</sub>", "recall R<sub>MPD</sub>"], "bench": ["BOP", "BOP", "BOP-Distrib", "BOP-Distrib", "BOP-Distrib", "BOP-Distrib"]}</script>
+    <figcaption>RGB methods on T-LESS under BOP and BOP-Distrib. Single-pose methods lead BOP but
+    recover few of the BOP-Distrib valid poses, while distribution methods recover them at a cost
+    in accuracy; X-Net is first or second on every axis.</figcaption>
+  </figure>
+    </div>
+  </div>
+</section>
+<details class="more">
+  <summary class="wrap"><span class="more-bar"><span><b>More results</b>
+    <small>Additional examples &middot; SYMBOP</small></span><span class="chev" aria-hidden="true"></span></span></summary>
+  
+<section id="flow" class="wrap">
+  <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>Additional examples</p>
+  <h2>From noise to object surface</h2>
+  <p class="lead">One draw on real test crops from four datasets. Each pixel's three coordinate
+  channels are shown as a 3D point, colored by where it ends up.</p>
+  <div class="stepper">
+    <div class="tabs" role="tablist" aria-label="Examples"><button role="tab" id="ft0" aria-controls="fp0" aria-selected="true" tabindex="0"><b>YCB-V mug</b></button><button role="tab" id="ft1" aria-controls="fp1" aria-selected="false" tabindex="-1"><b>LM-O cat</b></button><button role="tab" id="ft2" aria-controls="fp2" aria-selected="false" tabindex="-1"><b>HB object 1</b></button><button role="tab" id="ft3" aria-controls="fp3" aria-selected="false" tabindex="-1"><b>IC-BIN coffee cup</b></button></div>
+    <div class="nav"><button type="button" class="prev" aria-label="Previous">&#8592;</button>
+      <span class="count" aria-live="polite">1 / 4</span>
+      <button type="button" class="next" aria-label="Next">&#8594;</button></div>
+  </div>
+  <div role="tabpanel" id="fp0" aria-labelledby="ft0"><div class="tiles flow one"><figure class="tile"><video class="loop" src="assets/flow/flow_ycbv_obj14_pbr_real.mp4" muted loop playsinline preload="none" aria-label="YCB-V mug"></video><figcaption>YCB-V mug <span>YCB-V</span></figcaption></figure></div></div><div role="tabpanel" id="fp1" aria-labelledby="ft1" hidden><div class="tiles flow one"><figure class="tile"><video class="loop" src="assets/flow/flow_lmo_obj6_pbr.mp4" muted loop playsinline preload="none" aria-label="LM-O cat"></video><figcaption>LM-O cat <span>LM-O</span></figcaption></figure></div></div><div role="tabpanel" id="fp2" aria-labelledby="ft2" hidden><div class="tiles flow one"><figure class="tile"><video class="loop" src="assets/flow/flow_hb_obj1_pbr.mp4" muted loop playsinline preload="none" aria-label="HB object 1"></video><figcaption>HB object 1 <span>HB</span></figcaption></figure></div></div><div role="tabpanel" id="fp3" aria-labelledby="ft3" hidden><div class="tiles flow one"><figure class="tile"><video class="loop" src="assets/flow/flow_icbin_obj1_pbr.mp4" muted loop playsinline preload="none" aria-label="IC-BIN coffee cup"></video><figcaption>IC-BIN coffee cup <span>IC-BIN</span></figcaption></figure></div></div>
+</section>
+<section id="symbop" class="wrap">
+  <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>Controlled study</p>
+  <h2>SYMBOP: symmetry you can switch off</h2>
+  <p class="lead">Each shape comes in a white finish, whose symmetry is geometrically exact, and a
+  colored finish, which breaks it by appearance alone. Trained without any symmetry labels, X-Net
+  spreads its cameras (orange) over every equivalent viewpoint of the white shape and collapses to
+  the true camera (green) on the colored one.</p>
+  <div class="stepper">
+    <div class="tabs" role="tablist" aria-label="Shapes"><button role="tab" id="st0" aria-controls="sp0" aria-selected="true" tabindex="0"><b>tetrahedron</b></button><button role="tab" id="st1" aria-controls="sp1" aria-selected="false" tabindex="-1"><b>cube</b></button><button role="tab" id="st2" aria-controls="sp2" aria-selected="false" tabindex="-1"><b>dodecahedron</b></button><button role="tab" id="st3" aria-controls="sp3" aria-selected="false" tabindex="-1"><b>cylinder</b></button><button role="tab" id="st4" aria-controls="sp4" aria-selected="false" tabindex="-1"><b>sphere</b></button></div>
+    <div class="nav"><button type="button" class="prev" aria-label="Previous shape">&#8592;</button>
+      <span class="count" aria-live="polite">1 / 5</span>
+      <button type="button" class="next" aria-label="Next shape">&#8594;</button></div>
+  </div>
+  <div role="tabpanel" id="sp0" aria-labelledby="st0"><div class="pair"><figure class="tile"><img data-src="assets/symbop/tetrahedron_white.gif" alt="tetrahedron, white finish: orbit with predicted cameras"><figcaption>White finish <span>exact symmetry</span></figcaption></figure><figure class="tile"><img data-src="assets/symbop/tetrahedron_colored.gif" alt="tetrahedron, colored finish: orbit with predicted cameras"><figcaption>Colored finish <span>symmetry broken by color</span></figcaption></figure></div></div><div role="tabpanel" id="sp1" aria-labelledby="st1" hidden><div class="pair"><figure class="tile"><img data-src="assets/symbop/cube_white.gif" alt="cube, white finish: orbit with predicted cameras"><figcaption>White finish <span>exact symmetry</span></figcaption></figure><figure class="tile"><img data-src="assets/symbop/cube_colored.gif" alt="cube, colored finish: orbit with predicted cameras"><figcaption>Colored finish <span>symmetry broken by color</span></figcaption></figure></div></div><div role="tabpanel" id="sp2" aria-labelledby="st2" hidden><div class="pair"><figure class="tile"><img data-src="assets/symbop/dodecahedron_white.gif" alt="dodecahedron, white finish: orbit with predicted cameras"><figcaption>White finish <span>exact symmetry</span></figcaption></figure><figure class="tile"><img data-src="assets/symbop/dodecahedron_colored.gif" alt="dodecahedron, colored finish: orbit with predicted cameras"><figcaption>Colored finish <span>symmetry broken by color</span></figcaption></figure></div></div><div role="tabpanel" id="sp3" aria-labelledby="st3" hidden><div class="pair"><figure class="tile"><img data-src="assets/symbop/cylinder_white.gif" alt="cylinder, white finish: orbit with predicted cameras"><figcaption>White finish <span>exact symmetry</span></figcaption></figure><figure class="tile"><img data-src="assets/symbop/cylinder_colored.gif" alt="cylinder, colored finish: orbit with predicted cameras"><figcaption>Colored finish <span>symmetry broken by color</span></figcaption></figure></div></div><div role="tabpanel" id="sp4" aria-labelledby="st4" hidden><div class="pair"><figure class="tile"><img data-src="assets/symbop/sphere_white.gif" alt="sphere, white finish: orbit with predicted cameras"><figcaption>White finish <span>exact symmetry</span></figcaption></figure><figure class="tile"><img data-src="assets/symbop/sphere_colored.gif" alt="sphere, colored finish: orbit with predicted cameras"><figcaption>Colored finish <span>symmetry broken by color</span></figcaption></figure></div></div>
+</section>
+</details>
+<section id="cite" class="wrap">
+  <p class="eyebrow"><span class="xyz" aria-hidden="true"></span>Citation</p>
+  <div class="bib"><button type="button" class="copy" data-copy="bibtex">Copy</button>
+  <pre id="bibtex">@article{jung2026xnet,
+  title   = {X-Net: Generative Dense Correspondences for
+             Ambiguity-Aware 6D Object Pose Distributions},
+  author  = {Jung, Sebastian and Kirschstein, Yasin and Ulmer, Maximilian and
+             Busam, Benjamin and Triebel, Rudolph and Durner, Maximilian},
+  journal = {arXiv preprint},
+  year    = {2026}
+}</pre></div>
+</section>
+<footer><div class="wrap"><span>X-Net · 6D object pose estimation</span>
+<span>Fonts: IBM Plex (SIL Open Font License)</span></div></footer>
+<script>
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Method: hovering a step card or its panel of the figure (or focusing the card) highlights that
+// panel and animates its flow; nothing moves otherwise.
+(() => {
+  const fig = document.getElementById('mfig'), list = document.getElementById('msteps');
+  if (!fig || !list) return;
+  const cards = [...list.querySelectorAll('li')];
+  const set = k => {
+    cards.forEach(x => x.classList.toggle('on', x.dataset.step === k));
+    if (k) fig.dataset.step = k; else delete fig.dataset.step;
+  };
+  const hover = el => {
+    const on = () => set(el.dataset.step), off = () => set(null);
+    el.addEventListener('mouseenter', on); el.addEventListener('mouseleave', off);
+    return [on, off];
+  };
+  cards.forEach(li => { const [on, off] = hover(li); li.addEventListener('focus', on); li.addEventListener('blur', off); });
+  fig.querySelectorAll('.hit').forEach(hover);
+})();
+// Day / night: day by default; night only when chosen (stored per browser).
+(() => {
+  const btn = document.querySelector('.theme-toggle'), root = document.documentElement;
+  const mode = () => root.dataset.theme || 'light';
+  const show = () => {
+    btn.dataset.mode = mode();
+    btn.setAttribute('aria-label', mode() === 'dark' ? 'Switch to day mode' : 'Switch to night mode');
+  };
+  btn.addEventListener('click', () => {
+    root.dataset.theme = mode() === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('xnet-theme', root.dataset.theme); } catch (e) {}
+    show();
+  });
+  show();
+})();
+// Deferred images (data-src): load once neither in a hidden tab nor in a closed <details>.
+function revealImages() {
+  document.querySelectorAll('img[data-src]').forEach(img => {
+    if (img.closest('[hidden]') || img.closest('details:not([open])')) return;
+    img.src = img.dataset.src; img.removeAttribute('data-src');
+  });
+}
+document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', revealImages));
+// Tabs (WAI-ARIA pattern), one group per tablist: click or arrow keys; pause videos of hidden
+// panels. A .stepper around the tablist adds previous/next buttons and a counter.
+document.querySelectorAll('[role="tablist"]').forEach(list => {
+  const tabs = [...list.querySelectorAll('[role="tab"]')];
+  const step = list.closest('.stepper');
+  const count = step && step.querySelector('.count');
+  function select(tab) {
+    tabs.forEach((t, i) => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
+      const panel = document.getElementById(t.getAttribute('aria-controls'));
+      panel.hidden = !on;
+      panel.querySelectorAll('video').forEach(v => on && !reduce ? v.play().catch(() => {}) : v.pause());
+      if (on && count) count.textContent = `${i + 1} / ${tabs.length}`;
+    });
+    revealImages();
+  }
+  const current = () => tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
+  const move = d => { const n = tabs[(current() + d + tabs.length) % tabs.length]; select(n); return n; };
+  tabs.forEach(t => {
+    t.addEventListener('click', () => select(t));
+    t.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) move(d).focus();
+    });
+  });
+  if (step) {
+    step.querySelector('.prev').addEventListener('click', () => move(-1));
+    step.querySelector('.next').addEventListener('click', () => move(1));
+  }
+});
+// Videos with data-rate play slower than encoded.
+document.querySelectorAll('video[data-rate]').forEach(v => {
+  v.defaultPlaybackRate = v.playbackRate = parseFloat(v.dataset.rate);
+  v.addEventListener('loadedmetadata', () => { v.playbackRate = parseFloat(v.dataset.rate); });
+});
+// Respect reduced motion: no autoplay, show controls instead.
+if (reduce) document.querySelectorAll('video.loop').forEach(v => { v.removeAttribute('autoplay'); v.pause(); v.controls = true; });
+// Only play looping videos while they are on screen.
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (reduce || e.target.closest('[hidden]')) return;
+  e.isIntersecting ? e.target.play().catch(() => {}) : e.target.pause();
+}), { rootMargin: '200px' });
+document.querySelectorAll('video.loop').forEach(v => io.observe(v));
+// Interactive radar: highlight a method (legend, line) or an axis (sector); readout below.
+(() => {
+  const fig = document.getElementById('radar'), dataEl = document.getElementById('radar-data');
+  if (!fig || !dataEl) return;
+  const D = JSON.parse(dataEl.textContent), out = fig.querySelector('.readout');
+  const plain = s => s.replace(/<sub>(.*?)<\/sub>/g, '$1');
+  const hint = out.innerHTML;
+  const rankOn = a => [...D.values.keys()].sort((x, y) => D.values[y][a] - D.values[x][a]);
+  function clear() {
+    fig.classList.remove('focus-m', 'focus-a');
+    fig.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
+  }
+  function method(k) {
+    clear(); fig.classList.add('focus-m');
+    fig.querySelectorAll(`[data-m="${k}"]`).forEach(e => e.classList.add('on'));
+    const rows = D.axes.map((ax, a) => {
+      const r = rankOn(a).indexOf(k) + 1, v = D.values[k][a];
+      return `<span class="n">${ax} <small class="rk">${D.bench[a]}</small></span>` +
+        `<span class="bar"><b style="width:${v * 100}%;--c:${D.colors[k]}"></b></span>` +
+        `<span class="v">${v.toFixed(3)} <span class="rk">#${r}</span></span>`;
+    }).join('');
+    out.innerHTML = `<h4>${D.methods[k]}<small>value and rank per axis</small></h4><div class="rows">${rows}</div>`;
+  }
+  function axis(a) {
+    clear(); fig.classList.add('focus-a');
+    fig.querySelectorAll(`[data-a="${a}"]`).forEach(e => e.classList.add('on'));
+    const rows = rankOn(a).map((k, i) =>
+      `<span class="n">${i + 1}. ${D.methods[k]}</span>` +
+      `<span class="bar"><b style="width:${D.values[k][a] * 100}%;--c:${D.colors[k]}"></b></span>` +
+      `<span class="v">${D.values[k][a].toFixed(3)}</span>`).join('');
+    out.innerHTML = `<h4>${D.axes[a]}<small>${D.bench[a]}</small></h4><div class="rows">${rows}</div>`;
+  }
+  function reset() { clear(); out.innerHTML = hint; }
+  fig.querySelectorAll('.lg, .m').forEach(el => {
+    const k = +el.dataset.m;
+    el.addEventListener('mouseenter', () => method(k));
+    el.addEventListener('focus', () => method(k));
+    el.addEventListener('click', e => { e.stopPropagation(); method(k); });
+  });
+  fig.querySelectorAll('.sector').forEach(el => {
+    const a = +el.dataset.a;
+    el.addEventListener('mouseenter', () => axis(a));
+    el.addEventListener('click', e => { e.stopPropagation(); axis(a); });
+  });
+  fig.querySelector('svg').addEventListener('mouseleave', reset);
+  fig.querySelector('.legend').addEventListener('mouseleave', reset);
+  fig.querySelectorAll('.lg').forEach(b => b.addEventListener('blur', reset));
+})();
+// Copy BibTeX.
+document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+  const text = document.getElementById(b.dataset.copy).textContent;
+  try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
+  catch { b.textContent = 'Select and copy'; }
+  setTimeout(() => (b.textContent = 'Copy'), 1800);
+}));
+</script>
+</body>
+</html>
