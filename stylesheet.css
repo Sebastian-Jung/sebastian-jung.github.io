@@ -246,3 +246,5 @@ h2.section-heading {
     max-width: 140px !important;
   }
 }
+/* project thumbnails link to the project page, like the titles */
+.thumb-link { display: inline-block; line-height: 0; }
